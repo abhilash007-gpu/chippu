@@ -38,9 +38,17 @@
     "mac": {
       "icon": "assets/chippu.png",
       "target": [
-        "dmg"
+        {
+          "target": "dmg",
+          "arch": [
+            "universal"
+          ]
+        }
       ],
       "category": "public.app-category.productivity"
+    },
+    "dmg": {
+      "artifactName": "chippu.dmg"
     }
   },
   "keywords": [
