@@ -1,0 +1,124 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta
+    http-equiv="Content-Security-Policy"
+    content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:;"
+  />
+  <title>chippu</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <div id="app" class="app">
+    <div id="stage" class="stage">
+      <!-- Centered avatar (~224x266 px) -->
+      <div id="avatar-layer" class="avatar-layer"></div>
+
+      <!-- Large circular pit timer interface (104x104 px) -->
+      <div id="pit" class="pit" role="region" aria-label="Pomodoro timer">
+        <!-- SVG pit base + clockwise elapsed tan wedge -->
+        <svg
+          id="pit-svg"
+          class="pit-svg"
+          width="104"
+          height="104"
+          viewBox="0 0 104 104"
+          aria-hidden="true"
+        >
+          <circle id="pit-bg" cx="52" cy="52" r="48" fill="#57301f" />
+          <path id="pit-wedge" d="" fill="#c38a42" />
+          <circle id="pit-flash" cx="52" cy="52" r="48" fill="transparent" />
+          <circle cx="52" cy="52" r="50" fill="none" stroke="#0c123d" stroke-width="4" />
+        </svg>
+
+        <!-- State 1: Setup -->
+        <div id="view-setup" class="pit-view active">
+          <div class="setup-minutes-row">
+            <input
+              id="minutes-input"
+              class="minutes-input"
+              type="text"
+              inputmode="numeric"
+              maxlength="3"
+              value="25"
+              aria-label="Minutes"
+              autocomplete="off"
+              spellcheck="false"
+            />
+            <span class="min-label">MIN</span>
+          </div>
+          <input
+            id="task-input"
+            class="task-input"
+            type="text"
+            maxlength="24"
+            placeholder="(task)"
+            aria-label="Task label"
+            autocomplete="off"
+            spellcheck="false"
+          />
+          <button id="start-btn" class="pit-start-btn" type="button">↵ START</button>
+        </div>
+
+        <!-- State 2: Timer -->
+        <div id="view-timer" class="pit-view">
+          <div id="timer-task" class="timer-task"></div>
+          <div id="timer-display" class="timer-display">25:00</div>
+          <div class="timer-hint">^C STOP</div>
+        </div>
+
+        <!-- State 3: Alarm -->
+        <div id="view-alarm" class="pit-view">
+          <div class="alarm-title">DONE!</div>
+          <div class="alarm-sub">00:00</div>
+          <button id="alarm-ack-btn" class="pixel-btn pixel-btn-yellow" type="button">↵ OK</button>
+        </div>
+
+        <!-- State 4: Log prompt -->
+        <div id="view-log" class="pit-view">
+          <div id="log-status" class="log-status">COMPLETED</div>
+          <div id="log-meta" class="log-meta">25m · 25:00</div>
+          <div id="log-task" class="log-task">(no label)</div>
+          <div class="log-actions">
+            <button id="log-btn" class="pixel-btn pixel-btn-yellow" type="button">LOG</button>
+            <button id="skip-btn" class="pixel-btn pixel-btn-white" type="button">SKIP</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Hover-only "..." button to open compact pixel avatar & log picker -->
+      <button
+        id="menu-toggle"
+        class="menu-toggle"
+        type="button"
+        title="Avatars & log location"
+        aria-label="Open avatar and settings picker"
+        aria-expanded="false"
+      >•••</button>
+
+      <!-- Compact pixel picker popover -->
+      <div id="picker" class="picker" role="dialog" aria-label="chippu picker" hidden>
+        <div class="picker-header">
+          <span class="picker-title">BUDDY</span>
+          <button id="picker-close" class="picker-close" type="button" aria-label="Close">×</button>
+        </div>
+        <div id="avatar-grid" class="avatar-grid"></div>
+        <div class="picker-footer">
+          <div id="log-dest-label" class="log-dest-label" title="">pomodoro-log.md</div>
+          <div class="picker-btn-row">
+            <button id="pick-folder-btn" class="pixel-btn pixel-btn-yellow picker-mini-btn" type="button" title="Choose existing folder or Obsidian vault">FOLDER</button>
+            <button id="new-folder-btn" class="pixel-btn pixel-btn-yellow picker-mini-btn" type="button" title="Create a new separate folder for logs">NEW DIR</button>
+            <button id="pick-file-btn" class="pixel-btn pixel-btn-white picker-mini-btn" type="button" title="Choose or create a Markdown log file">FILE</button>
+            <button id="quit-btn" class="pixel-btn pixel-btn-white picker-mini-btn" type="button">QUIT</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script src="avocado.js"></script>
+  <script src="avatars.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>

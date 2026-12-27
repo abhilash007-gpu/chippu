@@ -1,0 +1,58 @@
+{
+  "name": "chippu",
+  "version": "1.0.0",
+  "description": "Minimalist kawaii pixel-art Pomodoro timer desktop app",
+  "main": "main.js",
+  "scripts": {
+    "start": "electron .",
+    "test": "node --test logger.test.js",
+    "build:win": "electron-builder --win"
+  },
+  "build": {
+    "appId": "app.chippu.timer",
+    "productName": "chippu",
+    "directories": {
+      "output": "dist"
+    },
+    "files": [
+      "main.js",
+      "preload.js",
+      "logger.js",
+      "renderer/**/*",
+      "assets/**/*"
+    ],
+    "win": {
+      "icon": "assets/chippu.ico",
+      "target": [
+        "nsis"
+      ]
+    },
+    "nsis": {
+      "artifactName": "chippu-Setup.exe",
+      "oneClick": true,
+      "perMachine": false,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "chippu"
+    },
+    "mac": {
+      "icon": "assets/chippu.png",
+      "target": [
+        "dmg"
+      ],
+      "category": "public.app-category.productivity"
+    }
+  },
+  "keywords": [
+    "pomodoro",
+    "timer",
+    "pixel-art",
+    "electron",
+    "obsidian"
+  ],
+  "license": "MIT",
+  "devDependencies": {
+    "electron": "^45.8.2",
+    "electron-builder": "^26.18.0"
+  }
+}
