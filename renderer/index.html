@@ -11,60 +11,84 @@
 </head>
 <body>
   <div id="app" class="app">
+    <!-- Top speech bubble ("Name your focus") -->
+    <div id="focus-bubble" class="focus-bubble">
+      <input
+        id="task-input"
+        class="bubble-task-input"
+        type="text"
+        maxlength="24"
+        placeholder="Name your focus"
+        aria-label="Name your focus"
+        autocomplete="off"
+        spellcheck="false"
+      />
+      <div id="bubble-task-display" class="bubble-task-display" hidden></div>
+      <div class="bubble-pointer" aria-hidden="true"></div>
+    </div>
+
+    <!-- Transparent top-right hover controls ("..." and "X") -->
+    <div class="top-controls">
+      <button
+        id="menu-toggle"
+        class="top-icon-btn"
+        type="button"
+        title="Buddies & log settings"
+        aria-label="Open buddy and settings picker"
+        aria-expanded="false"
+      >•••</button>
+      <button
+        id="top-quit-btn"
+        class="top-icon-btn top-close-btn"
+        type="button"
+        title="Quit chippu"
+        aria-label="Quit chippu"
+      >✕</button>
+    </div>
+
     <div id="stage" class="stage">
       <!-- Centered avatar (~224x266 px) -->
       <div id="avatar-layer" class="avatar-layer"></div>
 
-      <!-- Large circular pit timer interface (104x104 px) -->
+      <!-- Large circular pit timer interface (112x112 px matching mascot) -->
       <div id="pit" class="pit" role="region" aria-label="Pomodoro timer">
         <!-- SVG pit base + clockwise elapsed tan wedge -->
         <svg
           id="pit-svg"
           class="pit-svg"
-          width="104"
-          height="104"
+          width="114"
+          height="114"
           viewBox="0 0 104 104"
           aria-hidden="true"
         >
-          <circle id="pit-bg" cx="52" cy="52" r="48" fill="#57301f" />
+          <circle id="pit-bg" cx="52" cy="52" r="49" fill="#57301f" />
           <path id="pit-wedge" d="" fill="#c38a42" />
-          <circle id="pit-flash" cx="52" cy="52" r="48" fill="transparent" />
-          <circle cx="52" cy="52" r="50" fill="none" stroke="#0c123d" stroke-width="4" />
+          <circle id="pit-flash" cx="52" cy="52" r="49" fill="transparent" />
+          <circle cx="52" cy="52" r="50" fill="none" stroke="#3d2317" stroke-width="4" />
         </svg>
 
         <!-- State 1: Setup -->
         <div id="view-setup" class="pit-view active">
-          <div class="setup-minutes-row">
-            <input
-              id="minutes-input"
-              class="minutes-input"
-              type="text"
-              inputmode="numeric"
-              maxlength="3"
-              value="25"
-              aria-label="Minutes"
-              autocomplete="off"
-              spellcheck="false"
-            />
-            <span class="min-label">MIN</span>
-          </div>
           <input
-            id="task-input"
-            class="task-input"
+            id="minutes-input"
+            class="minutes-input"
             type="text"
-            maxlength="24"
-            placeholder="(task)"
-            aria-label="Task label"
+            inputmode="numeric"
+            maxlength="3"
+            value="25"
+            aria-label="Minutes"
             autocomplete="off"
             spellcheck="false"
           />
-          <button id="start-btn" class="pit-start-btn" type="button">↵ START</button>
+          <span class="min-label">MIN</span>
+          <div class="pit-divider" aria-hidden="true"></div>
+          <button id="start-btn" class="pit-start-btn" type="button">START</button>
         </div>
 
         <!-- State 2: Timer -->
         <div id="view-timer" class="pit-view">
-          <div id="timer-task" class="timer-task"></div>
           <div id="timer-display" class="timer-display">25:00</div>
+          <div class="pit-divider" aria-hidden="true"></div>
           <div class="timer-hint">^C STOP</div>
         </div>
 
@@ -86,16 +110,6 @@
           </div>
         </div>
       </div>
-
-      <!-- Hover-only "..." button to open compact pixel avatar & log picker -->
-      <button
-        id="menu-toggle"
-        class="menu-toggle"
-        type="button"
-        title="Avatars & log location"
-        aria-label="Open avatar and settings picker"
-        aria-expanded="false"
-      >•••</button>
 
       <!-- Compact pixel picker popover -->
       <div id="picker" class="picker" role="dialog" aria-label="chippu picker" hidden>
@@ -119,6 +133,7 @@
 
   <script src="avocado.js"></script>
   <script src="avatars.js"></script>
+  <script src="eye_blinks.js"></script>
   <script src="app.js"></script>
 </body>
 </html>

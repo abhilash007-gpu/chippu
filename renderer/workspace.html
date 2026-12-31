@@ -1,0 +1,178 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta
+    http-equiv="Content-Security-Policy"
+    content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:;"
+  />
+  <title>Chippu — Todo, Logs &amp; Simple Settings</title>
+  <link rel="stylesheet" href="workspace.css" />
+</head>
+<body>
+  <div class="ws-shell">
+    <!-- Top Bar -->
+    <header class="ws-topbar">
+      <div class="ws-brand">
+        <img class="ws-logo" src="../assets/chippu.png" alt="Chippu" />
+        <span class="ws-title">Chippu</span>
+        <span class="ws-subtitle-pill">Todo, Logs &amp; Simple Settings</span>
+      </div>
+
+      <div class="ws-top-actions">
+        <div class="ws-mode-group">
+          <button id="mode-focus-btn" class="ws-pill-btn active" type="button">25m Focus</button>
+          <button id="mode-break-btn" class="ws-pill-btn" type="button">5m Break</button>
+        </div>
+        <button id="ws-log-now-btn" class="ws-action-btn" type="button">Log Session</button>
+        <button id="ws-collapse-btn" class="ws-action-btn ws-action-dark" type="button">Widget Only</button>
+      </div>
+    </header>
+
+    <!-- Main 3-Column Workspace -->
+    <main class="ws-main">
+      <!-- Left Card: Tasks, Logs & Settings -->
+      <section class="ws-card ws-left-card">
+        <h2 class="ws-card-title">Tasks, Logs &amp; Settings</h2>
+
+        <!-- Todo List -->
+        <div class="ws-section">
+          <div class="ws-section-head">
+            <span class="ws-section-label">Todo List</span>
+            <span id="todo-count" class="ws-muted-meta">0 / 0 done</span>
+          </div>
+
+          <form id="todo-form" class="ws-todo-form">
+            <input
+              id="todo-input"
+              class="ws-input"
+              type="text"
+              maxlength="48"
+              placeholder="Add a quick task..."
+              autocomplete="off"
+            />
+            <button class="ws-dark-btn" type="submit">Add</button>
+          </form>
+
+          <ul id="todo-list" class="ws-todo-list"></ul>
+        </div>
+
+        <!-- Today's Log -->
+        <div class="ws-section">
+          <div class="ws-log-filters">
+            <input
+              id="log-search"
+              class="ws-input ws-input-sm"
+              type="search"
+              placeholder="Search logs..."
+            />
+            <input id="log-date" class="ws-input ws-input-sm ws-date-input" type="date" />
+          </div>
+
+          <div class="ws-section-head">
+            <span class="ws-section-label">Today's Log</span>
+            <span id="log-count" class="ws-muted-meta">0 saved</span>
+          </div>
+
+          <ul id="log-list" class="ws-log-list"></ul>
+        </div>
+
+        <!-- Simple Settings -->
+        <div class="ws-section ws-settings-box">
+          <div class="ws-section-head">
+            <span class="ws-section-label">Simple Settings</span>
+          </div>
+
+          <label class="ws-toggle-row">
+            <span>Always on top</span>
+            <input id="opt-always-on-top" type="checkbox" checked />
+          </label>
+
+          <label class="ws-toggle-row">
+            <span>End chime</span>
+            <input id="opt-end-chime" type="checkbox" checked />
+          </label>
+
+          <div class="ws-log-loc-head">
+            <span>Log file location</span>
+            <div class="ws-loc-btns">
+              <button id="ws-change-file" class="ws-mini-btn" type="button">File</button>
+              <button id="ws-change-folder" class="ws-mini-btn" type="button">Folder</button>
+              <button id="ws-new-folder" class="ws-mini-btn" type="button">New dir</button>
+            </div>
+          </div>
+          <div id="ws-log-path" class="ws-log-path" title="">pomodoro-log.md</div>
+        </div>
+      </section>
+
+      <!-- Center Live Preview -->
+      <section class="ws-center">
+        <div class="ws-preview-wrap">
+          <div class="ws-preview-bubble">
+            <span id="ws-preview-task">Name your focus</span>
+          </div>
+
+          <div class="ws-preview-avatar-box">
+            <div id="ws-preview-stage" class="ws-preview-stage">
+              <img id="ws-preview-img" class="ws-preview-img" src="assets/avatars/octopus.png" alt="Chippu buddy" />
+              <div id="ws-blink-slot" class="ws-blink-slot"></div>
+            </div>
+            <div class="ws-preview-pit">
+              <span id="ws-preview-mins" class="ws-pit-num">25</span>
+              <span class="ws-pit-min">MIN</span>
+              <span class="ws-pit-line"></span>
+              <span class="ws-pit-start">START</span>
+            </div>
+          </div>
+        </div>
+
+        <div class="ws-center-footer">
+          <span class="ws-status-pill">Drag Chippu · Click Todo to focus</span>
+          <span id="ws-ready-pill" class="ws-status-pill">Ready · 25m</span>
+        </div>
+      </section>
+
+      <!-- Right Card: Appearance -->
+      <section class="ws-card ws-right-card">
+        <div class="ws-card-head-row">
+          <h2 class="ws-card-title">Appearance</h2>
+          <button id="ws-close-x" class="ws-close-x" type="button" title="Close Workspace">×</button>
+        </div>
+
+        <div class="ws-section-head">
+          <span class="ws-section-label">Buddy Avatar</span>
+          <span id="preset-count" class="ws-muted-meta">22 presets</span>
+        </div>
+
+        <div id="ws-avatar-grid" class="ws-avatar-grid"></div>
+
+        <div class="ws-size-box">
+          <div class="ws-section-head">
+            <span class="ws-section-label">Widget Size</span>
+            <span id="ws-size-readout" class="ws-muted-meta">100%</span>
+          </div>
+          <input
+            id="ws-size-slider"
+            class="ws-size-slider"
+            type="range"
+            min="65"
+            max="200"
+            step="1"
+            value="100"
+            aria-label="Custom widget size percentage"
+          />
+          <div class="ws-size-group">
+            <button class="ws-size-btn" data-size="small" data-scale="0.82" type="button">Small</button>
+            <button class="ws-size-btn active" data-size="medium" data-scale="1.0" type="button">Medium</button>
+            <button class="ws-size-btn" data-size="large" data-scale="1.25" type="button">Large</button>
+          </div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <script src="avatars.js"></script>
+  <script src="eye_blinks.js"></script>
+  <script src="workspace.js"></script>
+</body>
+</html>

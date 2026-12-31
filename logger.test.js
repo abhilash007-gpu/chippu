@@ -10,6 +10,7 @@ const {
   formatElapsed,
   resolveLogFilePath,
   appendLogEntry,
+  readLogEntries,
 } = require('./logger');
 
 test('formatElapsed formats MM:SS cleanly', () => {
@@ -89,6 +90,13 @@ test('appendLogEntry creates missing directory/file and appends without overwrit
       content,
       '# My Vault Log\n- [ ] 2026-06-01 11:15 \u2014 30 min planned, 01:30 elapsed \u2014 abandoned\n'
     );
+
+    const parsed = readLogEntries(second.filePath, 'file');
+    assert.equal(parsed.length, 1);
+    assert.equal(parsed[0].date, '2026-06-01');
+    assert.equal(parsed[0].time, '11:15');
+    assert.equal(parsed[0].plannedMinutes, 30);
+    assert.equal(parsed[0].status, 'abandoned');
   } finally {
     fs.rmSync(tmpBase, { recursive: true, force: true });
   }

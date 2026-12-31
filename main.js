@@ -6,11 +6,27 @@ const { app, BrowserWindow, Menu, dialog, ipcMain, screen } = require('electron'
 const {
   DEFAULT_LOG_FILENAME,
   appendLogEntry,
+  readLogEntries,
   resolveLogFilePath,
 } = require('./logger');
 
-const WINDOW_WIDTH = 266;
-const WINDOW_HEIGHT = 322;
+const BASE_WIDTH = 266;
+const BASE_HEIGHT = 348;
+const MIN_WIDGET_SCALE = 0.65;
+const MAX_WIDGET_SCALE = 2.0;
+
+const SIZE_PRESETS = {
+  small: 0.82,
+  medium: 1.0,
+  large: 1.25,
+};
+
+function clampScale(val) {
+  const num = Number(val);
+  if (!Number.isFinite(num)) return 1.0;
+  return Math.round(Math.min(MAX_WIDGET_SCALE, Math.max(MIN_WIDGET_SCALE, num)) * 100) / 100;
+}
+
 const SHAKE_DURATION_MS = 2000;
 const SHAKE_INTERVAL_MS = 40;
 const SHAKE_MAX_OFFSET_PX = 7;
@@ -18,6 +34,7 @@ const SHAKE_MAX_OFFSET_PX = 7;
 const VALID_AVATAR_ID = /^[a-z0-9_]{1,32}$/;
 
 let mainWindow = null;
+let workspaceWindow = null;
 let shakeTimer = null;
 let shakeRestorePos = null;
 let hoverPollTimer = null;
@@ -31,13 +48,29 @@ function getSettingsPath() {
   return path.join(app.getPath('userData'), 'settings.json');
 }
 
+function sanitizeTodos(rawTodos) {
+  if (!Array.isArray(rawTodos)) return [];
+  return rawTodos
+    .filter((t) => t && typeof t.text === 'string' && t.text.trim().length > 0)
+    .slice(0, 50)
+    .map((t, idx) => ({
+      id: typeof t.id === 'string' && t.id ? t.id : `todo_${idx}_${Date.now()}`,
+      text: t.text.trim().slice(0, 48),
+      done: Boolean(t.done),
+    }));
+}
+
 function loadSettings() {
   const settingsPath = getSettingsPath();
   const fallback = {
     logPath: getDefaultLogPath(),
     logType: 'file',
     logConfigured: false,
-    avatarId: 'avocado',
+    avatarId: 'octopus',
+    alwaysOnTop: true,
+    endChime: true,
+    widgetSize: 'medium',
+    todos: [],
   };
 
   try {
@@ -53,12 +86,29 @@ function loadSettings() {
     const avatarId =
       typeof raw.avatarId === 'string' && VALID_AVATAR_ID.test(raw.avatarId)
         ? raw.avatarId
-        : 'avocado';
+        : 'octopus';
+    const widgetSize =
+      raw.widgetSize === 'small' ||
+      raw.widgetSize === 'medium' ||
+      raw.widgetSize === 'large' ||
+      raw.widgetSize === 'custom'
+        ? raw.widgetSize
+        : 'medium';
+    const widgetScale =
+      typeof raw.widgetScale === 'number'
+        ? clampScale(raw.widgetScale)
+        : (SIZE_PRESETS[widgetSize] || 1.0);
+
     return {
       logPath,
       logType,
       logConfigured: Boolean(raw.logConfigured),
       avatarId,
+      alwaysOnTop: raw.alwaysOnTop !== undefined ? Boolean(raw.alwaysOnTop) : true,
+      endChime: raw.endChime !== undefined ? Boolean(raw.endChime) : true,
+      widgetSize,
+      widgetScale,
+      todos: sanitizeTodos(raw.todos),
     };
   } catch {
     return fallback;
@@ -83,7 +133,34 @@ function summarizeSettings(settings) {
         : path.basename(settings.logPath),
     logConfigured: settings.logConfigured,
     avatarId: settings.avatarId,
+    alwaysOnTop: settings.alwaysOnTop,
+    endChime: settings.endChime,
+    widgetSize: settings.widgetSize,
+    widgetScale: clampScale(settings.widgetScale ?? SIZE_PRESETS[settings.widgetSize] ?? 1.0),
+    todos: settings.todos,
   };
+}
+
+function broadcast(channel, payload) {
+  [mainWindow, workspaceWindow].forEach((win) => {
+    if (win && !win.isDestroyed()) {
+      win.webContents.send(channel, payload);
+    }
+  });
+}
+
+function applyWidgetSettings(settings) {
+  if (!mainWindow || mainWindow.isDestroyed()) return;
+  mainWindow.setAlwaysOnTop(Boolean(settings.alwaysOnTop), 'floating');
+  const scale = clampScale(settings.widgetScale ?? SIZE_PRESETS[settings.widgetSize] ?? 1.0);
+  const targetW = Math.round(BASE_WIDTH * scale);
+  const targetH = Math.round(BASE_HEIGHT * scale);
+  const [curW, curH] = mainWindow.getContentSize();
+  if (curW !== targetW || curH !== targetH) {
+    mainWindow.setResizable(true);
+    mainWindow.setContentSize(targetW, targetH, false);
+    mainWindow.setResizable(false);
+  }
 }
 
 function stopShake() {
@@ -122,12 +199,14 @@ function startShake() {
 }
 
 async function promptForLogDestination(parentWindow, mode) {
+  const targetWin =
+    parentWindow && !parentWindow.isDestroyed() ? parentWindow : mainWindow;
   const settings = loadSettings();
   const defaultPath = settings.logPath || getDefaultLogPath();
 
   let chosenMode = mode;
   if (!chosenMode || chosenMode === 'prompt') {
-    const choice = await dialog.showMessageBox(parentWindow, {
+    const choice = await dialog.showMessageBox(targetWin, {
       type: 'question',
       title: 'chippu log location',
       message: 'Where should chippu save your Pomodoro logs?',
@@ -154,11 +233,14 @@ async function promptForLogDestination(parentWindow, mode) {
       logConfigured: true,
     };
     saveSettings(next);
-    return { updated: true, settings: summarizeSettings(next) };
+    const summary = summarizeSettings(next);
+    broadcast('chippu:settings-changed', summary);
+    broadcast('chippu:logs-changed', readLogEntries(next.logPath, next.logType));
+    return { updated: true, settings: summary };
   }
 
   if (chosenMode === 'new-folder') {
-    const res = await dialog.showSaveDialog(parentWindow, {
+    const res = await dialog.showSaveDialog(targetWin, {
       title: 'Create a separate folder for Pomodoro logs',
       buttonLabel: 'Create Folder',
       defaultPath: path.join(app.getPath('documents'), 'chippu-logs'),
@@ -183,11 +265,14 @@ async function promptForLogDestination(parentWindow, mode) {
       logConfigured: true,
     };
     saveSettings(next);
-    return { updated: true, settings: summarizeSettings(next) };
+    const summary = summarizeSettings(next);
+    broadcast('chippu:settings-changed', summary);
+    broadcast('chippu:logs-changed', readLogEntries(next.logPath, next.logType));
+    return { updated: true, settings: summary };
   }
 
   if (chosenMode === 'folder') {
-    const res = await dialog.showOpenDialog(parentWindow, {
+    const res = await dialog.showOpenDialog(targetWin, {
       title: 'Select Obsidian vault or log folder',
       defaultPath:
         settings.logType === 'folder' ? defaultPath : path.dirname(defaultPath),
@@ -203,11 +288,14 @@ async function promptForLogDestination(parentWindow, mode) {
       logConfigured: true,
     };
     saveSettings(next);
-    return { updated: true, settings: summarizeSettings(next) };
+    const summary = summarizeSettings(next);
+    broadcast('chippu:settings-changed', summary);
+    broadcast('chippu:logs-changed', readLogEntries(next.logPath, next.logType));
+    return { updated: true, settings: summary };
   }
 
   if (chosenMode === 'file') {
-    const res = await dialog.showSaveDialog(parentWindow, {
+    const res = await dialog.showSaveDialog(targetWin, {
       title: 'Select or create Pomodoro Markdown log file',
       defaultPath:
         settings.logType === 'file'
@@ -229,7 +317,10 @@ async function promptForLogDestination(parentWindow, mode) {
       logConfigured: true,
     };
     saveSettings(next);
-    return { updated: true, settings: summarizeSettings(next) };
+    const summary = summarizeSettings(next);
+    broadcast('chippu:settings-changed', summary);
+    broadcast('chippu:logs-changed', readLogEntries(next.logPath, next.logType));
+    return { updated: true, settings: summary };
   }
 
   return { updated: false, settings: summarizeSettings(settings) };
@@ -268,10 +359,52 @@ function stopHoverPolling() {
   }
 }
 
+function openWorkspaceWindow() {
+  if (workspaceWindow && !workspaceWindow.isDestroyed()) {
+    if (workspaceWindow.isMinimized()) workspaceWindow.restore();
+    workspaceWindow.show();
+    workspaceWindow.focus();
+    return;
+  }
+
+  workspaceWindow = new BrowserWindow({
+    width: 980,
+    height: 680,
+    minWidth: 860,
+    minHeight: 600,
+    backgroundColor: '#fbf6ee',
+    title: 'Chippu — Todo, Logs & Simple Settings',
+    icon: path.join(__dirname, 'assets', 'chippu.ico'),
+    autoHideMenuBar: true,
+    webPreferences: {
+      preload: path.join(__dirname, 'preload.js'),
+      contextIsolation: true,
+      nodeIntegration: false,
+      sandbox: true,
+      devTools: !app.isPackaged,
+    },
+  });
+
+  workspaceWindow.removeMenu();
+  workspaceWindow.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
+  workspaceWindow.webContents.on('will-navigate', (event) => {
+    event.preventDefault();
+  });
+
+  workspaceWindow.loadFile(path.join(__dirname, 'renderer', 'workspace.html'));
+
+  workspaceWindow.on('closed', () => {
+    workspaceWindow = null;
+  });
+}
+
 function createWindow() {
+  const settings = loadSettings();
+  const scale = clampScale(settings.widgetScale ?? SIZE_PRESETS[settings.widgetSize] ?? 1.0);
+
   mainWindow = new BrowserWindow({
-    width: WINDOW_WIDTH,
-    height: WINDOW_HEIGHT,
+    width: Math.round(BASE_WIDTH * scale),
+    height: Math.round(BASE_HEIGHT * scale),
     useContentSize: true,
     frame: false,
     transparent: true,
@@ -282,7 +415,7 @@ function createWindow() {
     minimizable: false,
     fullscreenable: false,
     hasShadow: false,
-    alwaysOnTop: true,
+    alwaysOnTop: Boolean(settings.alwaysOnTop),
     skipTaskbar: false,
     title: 'chippu',
     icon: path.join(__dirname, 'assets', 'chippu.ico'),
@@ -297,7 +430,7 @@ function createWindow() {
 
   mainWindow.removeMenu();
   mainWindow.setMenuBarVisibility(false);
-  mainWindow.setAlwaysOnTop(true, 'floating');
+  mainWindow.setAlwaysOnTop(Boolean(settings.alwaysOnTop), 'floating');
   if (process.platform === 'darwin') {
     mainWindow.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true });
   } else {
@@ -317,8 +450,8 @@ function createWindow() {
 
   mainWindow.once('ready-to-show', async () => {
     startHoverPolling();
-    const settings = loadSettings();
-    if (!settings.logConfigured) {
+    const current = loadSettings();
+    if (!current.logConfigured) {
       await promptForLogDestination(mainWindow, 'prompt');
     }
   });
@@ -326,6 +459,9 @@ function createWindow() {
   mainWindow.on('closed', () => {
     stopHoverPolling();
     stopShake();
+    if (workspaceWindow && !workspaceWindow.isDestroyed()) {
+      workspaceWindow.close();
+    }
     mainWindow = null;
   });
 }
@@ -340,7 +476,49 @@ function registerIpc() {
     return summarizeSettings(loadSettings());
   });
 
-  ipcMain.handle('chippu:select-log-destination', async (_event, mode) => {
+  ipcMain.handle('chippu:update-settings', (_event, patch) => {
+    if (!patch || typeof patch !== 'object') {
+      throw new Error('Invalid settings patch.');
+    }
+    const current = loadSettings();
+    const next = { ...current };
+
+    if (typeof patch.alwaysOnTop === 'boolean') {
+      next.alwaysOnTop = patch.alwaysOnTop;
+    }
+    if (typeof patch.endChime === 'boolean') {
+      next.endChime = patch.endChime;
+    }
+    if (patch.widgetSize === 'small' || patch.widgetSize === 'medium' || patch.widgetSize === 'large' || patch.widgetSize === 'custom') {
+      next.widgetSize = patch.widgetSize;
+      if (patch.widgetSize !== 'custom' && typeof patch.widgetScale !== 'number') {
+        next.widgetScale = SIZE_PRESETS[patch.widgetSize];
+      }
+    }
+    if (typeof patch.widgetScale === 'number') {
+      next.widgetScale = clampScale(patch.widgetScale);
+      if (typeof patch.widgetSize !== 'string') {
+        const matched = Object.keys(SIZE_PRESETS).find(
+          (k) => Math.abs(SIZE_PRESETS[k] - next.widgetScale) < 0.015
+        );
+        next.widgetSize = matched || 'custom';
+      }
+    }
+    if (typeof patch.avatarId === 'string' && VALID_AVATAR_ID.test(patch.avatarId)) {
+      next.avatarId = patch.avatarId;
+    }
+    if (Array.isArray(patch.todos)) {
+      next.todos = sanitizeTodos(patch.todos);
+    }
+
+    saveSettings(next);
+    applyWidgetSettings(next);
+    const summary = summarizeSettings(next);
+    broadcast('chippu:settings-changed', summary);
+    return summary;
+  });
+
+  ipcMain.handle('chippu:select-log-destination', async (event, mode) => {
     const safeMode =
       mode === 'folder' ||
       mode === 'new-folder' ||
@@ -349,7 +527,8 @@ function registerIpc() {
       mode === 'prompt'
         ? mode
         : 'prompt';
-    return promptForLogDestination(mainWindow, safeMode);
+    const senderWin = BrowserWindow.fromWebContents(event.sender) || mainWindow;
+    return promptForLogDestination(senderWin, safeMode);
   });
 
   ipcMain.handle('chippu:write-log', async (_event, entry) => {
@@ -366,7 +545,6 @@ function registerIpc() {
       const prompted = await promptForLogDestination(mainWindow, 'prompt');
       settings = loadSettings();
       if (!prompted.updated && !settings.logConfigured) {
-        // Persist default so future logs always have a destination
         settings = {
           ...settings,
           logPath: getDefaultLogPath(),
@@ -384,7 +562,13 @@ function registerIpc() {
       task,
       timestamp: new Date(),
     });
+    broadcast('chippu:logs-changed', readLogEntries(settings.logPath, settings.logType));
     return { ok: true, filePath: result.filePath, line: result.line };
+  });
+
+  ipcMain.handle('chippu:get-logs', () => {
+    const settings = loadSettings();
+    return readLogEntries(settings.logPath, settings.logType);
   });
 
   ipcMain.handle('chippu:set-avatar', (_event, avatarId) => {
@@ -394,16 +578,41 @@ function registerIpc() {
     const settings = loadSettings();
     const next = { ...settings, avatarId };
     saveSettings(next);
-    return summarizeSettings(next);
+    const summary = summarizeSettings(next);
+    broadcast('chippu:settings-changed', summary);
+    return summary;
+  });
+
+  ipcMain.handle('chippu:open-workspace', () => {
+    openWorkspaceWindow();
+    return true;
+  });
+
+  ipcMain.handle('chippu:close-workspace', () => {
+    if (workspaceWindow && !workspaceWindow.isDestroyed()) {
+      workspaceWindow.close();
+    }
+    return true;
+  });
+
+  ipcMain.handle('chippu:focus-task', (_event, payload) => {
+    if (mainWindow && !mainWindow.isDestroyed()) {
+      mainWindow.webContents.send('chippu:focus-task', payload || {});
+      mainWindow.show();
+    }
+    return true;
   });
 
   ipcMain.handle('chippu:quit', () => {
+    stopHoverPolling();
     stopShake();
+    if (workspaceWindow && !workspaceWindow.isDestroyed()) {
+      workspaceWindow.close();
+    }
     app.quit();
   });
 }
 
-// Required for reliable transparent windows on Linux X11
 if (process.platform === 'linux') {
   app.commandLine.appendSwitch('enable-transparent-visuals');
 }

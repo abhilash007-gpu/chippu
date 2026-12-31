@@ -1,17 +1,19 @@
-/* Minimalist pixel-art theme — no gradients, no scrollbars, no title bars */
+/* Minimalist pixel-art theme — transparent controls + speech bubble UI */
 
 :root {
   --navy: #0c123d;
-  --skin-dark: #397d22;
-  --skin-mid: #72bd27;
-  --skin-lime: #a9e23d;
+  --brown-ink: #4c2d1d;
+  --bubble-bg: #fdf9ed;
+  --bubble-text: #6f5d50;
+  --coral: #ff9476;
+  --coral-hover: #ffb49d;
   --flesh: #fff98a;
-  --flesh-shade: #eef36a;
   --pit-brown: #57301f;
   --pit-tan: #c38a42;
   --pit-flash: #d9a97a;
   --white: #ffffff;
-  --font-pixel: Menlo, Monaco, "Courier New", Courier, monospace;
+  --font-pixel: "Consolas", "Cascadia Mono", Menlo, Monaco, "Courier New", Courier, monospace;
+  --font-ui: "Segoe UI", -apple-system, BlinkMacSystemFont, sans-serif;
 }
 
 * {
@@ -25,25 +27,155 @@
 html,
 body {
   width: 266px;
-  height: 322px;
+  height: 348px;
   overflow: hidden;
   background: transparent;
   font-family: var(--font-pixel);
-  -webkit-font-smoothing: none;
-  font-smooth: never;
+  -webkit-font-smoothing: antialiased;
 }
 
 .app {
   position: relative;
   width: 266px;
-  height: 322px;
+  height: 348px;
   display: flex;
+  flex-direction: column;
   align-items: center;
-  justify-content: center;
+  justify-content: flex-start;
+  padding-top: 8px;
   background: transparent;
   -webkit-app-region: drag;
 }
 
+/* Top Speech Bubble ("Name your focus") */
+.focus-bubble {
+  position: relative;
+  width: 196px;
+  height: 34px;
+  background: var(--bubble-bg);
+  border: 2px solid var(--brown-ink);
+  box-shadow: 3px 3px 0 var(--brown-ink);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0 10px;
+  margin-bottom: 18px;
+  z-index: 15;
+  -webkit-app-region: no-drag;
+}
+
+.focus-bubble.is-hidden {
+  visibility: hidden;
+  pointer-events: none;
+}
+
+.bubble-task-input {
+  width: 100%;
+  border: none;
+  outline: none;
+  background: transparent;
+  color: var(--brown-ink);
+  font-family: var(--font-ui);
+  font-size: 12.5px;
+  font-weight: 700;
+  text-align: center;
+  letter-spacing: -0.01em;
+  caret-color: #d86f58;
+  cursor: text;
+  user-select: text;
+  -webkit-user-select: text;
+  -webkit-app-region: no-drag;
+}
+
+.bubble-task-input::placeholder {
+  color: var(--bubble-text);
+  opacity: 0.92;
+}
+
+.bubble-task-input::selection {
+  background: var(--flesh);
+  color: var(--navy);
+}
+
+.bubble-task-display {
+  width: 100%;
+  color: var(--brown-ink);
+  font-family: var(--font-ui);
+  font-size: 11.5px;
+  font-weight: 800;
+  text-align: center;
+  text-transform: uppercase;
+  letter-spacing: 0.02em;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.bubble-pointer {
+  position: absolute;
+  bottom: -8px;
+  left: 50%;
+  transform: translateX(-50%) rotate(45deg);
+  width: 12px;
+  height: 12px;
+  background: var(--bubble-bg);
+  border-right: 2px solid var(--brown-ink);
+  border-bottom: 2px solid var(--brown-ink);
+  pointer-events: none;
+}
+
+/* Transparent top-right controls ("..." and "X") — always visible */
+.top-controls {
+  position: absolute;
+  top: 52px;
+  right: 14px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  opacity: 1;
+  pointer-events: auto;
+  -webkit-app-region: no-drag;
+  z-index: 25;
+}
+
+.top-controls.picker-open {
+  opacity: 0 !important;
+  pointer-events: none !important;
+}
+
+.top-icon-btn {
+  border: none;
+  background: transparent;
+  color: var(--brown-ink);
+  font-family: var(--font-pixel);
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 1;
+  letter-spacing: -0.05em;
+  padding: 4px 3px;
+  cursor: pointer;
+  text-shadow:
+    1px 0 0 rgba(255, 255, 255, 0.85),
+    -1px 0 0 rgba(255, 255, 255, 0.85),
+    0 1px 0 rgba(255, 255, 255, 0.85),
+    0 -1px 0 rgba(255, 255, 255, 0.85);
+  -webkit-app-region: no-drag;
+}
+
+.top-icon-btn:hover {
+  color: var(--coral);
+  transform: scale(1.08);
+}
+
+.top-icon-btn:active {
+  transform: translateY(1px);
+}
+
+.top-close-btn {
+  font-size: 14px;
+}
+
+/* Stage */
 .stage {
   position: relative;
   width: 224px;
@@ -72,20 +204,38 @@ body {
 .avatar-img {
   display: block;
   width: 224px;
-  height: 240px;
-  object-fit: contain;
+  height: auto;
   image-rendering: pixelated;
   image-rendering: crisp-edges;
-  margin-top: 6px;
 }
 
-/* Circular pit timer — exact 104x104 px */
+.blink-overlay {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 224px;
+  height: 266px;
+  visibility: hidden;
+  pointer-events: none;
+  shape-rendering: crispEdges;
+}
+
+.blink-overlay.blink-buddy-240 {
+  top: 13px;
+  height: 240px;
+}
+
+.blink-overlay.is-blinking {
+  visibility: visible;
+}
+
+/* Circular pit timer — 114x114 px aligned over mascot pit */
 .pit {
   position: absolute;
-  width: 104px;
-  height: 104px;
-  left: 60px;
-  top: 136px;
+  width: 114px;
+  height: 114px;
+  left: 53px;
+  top: 146px;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -95,61 +245,52 @@ body {
 .pit-svg {
   position: absolute;
   inset: 0;
-  width: 104px;
-  height: 104px;
+  width: 114px;
+  height: 114px;
   pointer-events: none;
 }
 
 .pit-view {
   position: relative;
   z-index: 2;
-  width: 86px;
-  height: 86px;
+  width: 92px;
+  height: 92px;
   display: none;
   flex-direction: column;
   align-items: center;
   justify-content: center;
   text-align: center;
-  gap: 3px;
+  gap: 2px;
 }
 
 .pit-view.active {
   display: flex;
 }
 
-/* Shared bold white pixel typography */
 .pit-view,
 .pit-view span,
 .pit-view div {
   font-family: var(--font-pixel);
   font-weight: 700;
   color: var(--white);
-  letter-spacing: -0.04em;
-  text-shadow: 1px 1px 0 var(--navy);
+  letter-spacing: 0;
+  text-shadow: 0 1px 0 #261209;
 }
 
-/* State 1: Setup */
-.setup-minutes-row {
-  display: flex;
-  align-items: baseline;
-  justify-content: center;
-  gap: 3px;
-  width: 100%;
-}
-
+/* State 1: Clean Setup */
 .minutes-input {
-  width: 40px;
+  width: 68px;
   border: none;
   outline: none;
   background: transparent;
   color: var(--white);
   font-family: var(--font-pixel);
-  font-size: 24px;
+  font-size: 30px;
   font-weight: 700;
-  line-height: 1;
+  line-height: 0.98;
   text-align: center;
-  letter-spacing: -0.06em;
-  text-shadow: 2px 2px 0 var(--navy);
+  letter-spacing: -0.02em;
+  text-shadow: 0 2px 0 #261209;
   caret-color: var(--flesh);
   cursor: text;
   user-select: text;
@@ -158,120 +299,85 @@ body {
 }
 
 .minutes-input::selection {
-  background: var(--flesh);
-  color: var(--navy);
-  text-shadow: none;
+  background: rgba(255, 249, 138, 0.34);
+  color: var(--white);
+  text-shadow: 0 2px 0 #261209;
 }
 
 .min-label {
-  font-size: 10px;
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  color: #fff6dc;
   line-height: 1;
+  margin-top: 1px;
+  margin-bottom: 3px;
 }
 
-.task-input {
-  width: 78px;
-  border: none;
-  border-bottom: 2px solid var(--flesh);
-  outline: none;
-  background: rgba(12, 18, 61, 0.28);
-  color: var(--white);
-  font-family: var(--font-pixel);
-  font-size: 9px;
-  font-weight: 700;
-  line-height: 1.25;
-  padding: 2px 3px;
-  text-align: center;
-  letter-spacing: -0.03em;
-  text-shadow: 1px 1px 0 var(--navy);
-  caret-color: var(--flesh);
-  cursor: text;
-  user-select: text;
-  -webkit-user-select: text;
-  -webkit-app-region: no-drag;
-}
-
-.task-input::placeholder {
-  color: rgba(255, 249, 138, 0.78);
-  text-shadow: none;
-}
-
-.task-input::selection {
-  background: var(--flesh);
-  color: var(--navy);
-  text-shadow: none;
+.pit-divider {
+  width: 60px;
+  height: 2px;
+  background: var(--coral);
+  margin: 2px 0 4px;
 }
 
 .pit-start-btn {
-  margin-top: 2px;
-  padding: 2px 6px;
-  border: 2px solid var(--navy);
-  background: var(--flesh);
-  color: var(--navy);
+  border: none;
+  background: transparent;
+  color: var(--coral);
   font-family: var(--font-pixel);
-  font-size: 9px;
-  font-weight: 700;
-  letter-spacing: -0.04em;
-  line-height: 1.1;
-  text-shadow: none;
-  box-shadow: 1px 1px 0 var(--navy);
+  font-size: 13px;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  line-height: 1;
+  padding: 3px 8px;
+  text-shadow: 0 1px 0 #261209;
   cursor: pointer;
   -webkit-app-region: no-drag;
 }
 
 .pit-start-btn:hover {
-  background: var(--white);
+  color: var(--coral-hover);
 }
 
 .pit-start-btn:active {
   transform: translateY(1px);
-  box-shadow: none;
 }
 
 /* State 2: Timer */
-.timer-task {
-  max-width: 78px;
-  min-height: 10px;
-  font-size: 8px;
-  line-height: 1.1;
-  text-transform: uppercase;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  color: var(--flesh);
-}
-
 .timer-display {
-  font-size: 22px;
-  line-height: 1;
-  letter-spacing: -0.05em;
-  text-shadow: 2px 2px 0 var(--navy);
+  font-size: 25px;
+  font-weight: 700;
+  line-height: 1.05;
+  letter-spacing: -0.02em;
+  color: var(--white);
+  text-shadow: 0 2px 0 #261209;
 }
 
 .timer-hint {
-  margin-top: 2px;
-  font-size: 7px;
-  letter-spacing: -0.02em;
-  opacity: 0.85;
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  color: var(--coral);
 }
 
 /* State 3: Alarm */
 .alarm-title {
   font-size: 15px;
   line-height: 1;
-  letter-spacing: -0.04em;
   text-shadow: 2px 2px 0 var(--navy);
 }
 
 .alarm-sub {
   font-size: 11px;
   line-height: 1;
+  margin-bottom: 2px;
 }
 
 /* State 4: Log prompt */
 .log-status {
   font-size: 10px;
   line-height: 1;
-  letter-spacing: -0.04em;
 }
 
 .log-meta {
@@ -330,59 +436,11 @@ body {
   box-shadow: none;
 }
 
-/* Hover-only "..." button */
-.menu-toggle {
-  position: absolute;
-  top: 4px;
-  right: 0;
-  width: 24px;
-  height: 24px;
-  border: 2px solid var(--navy);
-  background: var(--flesh);
-  color: var(--navy);
-  font-family: var(--font-pixel);
-  font-size: 8px;
-  font-weight: 700;
-  line-height: 1;
-  letter-spacing: -0.15em;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  box-shadow: 2px 2px 0 var(--navy);
-  cursor: pointer;
-  opacity: 0;
-  pointer-events: none;
-  -webkit-app-region: no-drag;
-  z-index: 20;
-}
-
-.app.is-hovered .menu-toggle,
-.app:hover .menu-toggle,
-.menu-toggle:hover,
-.menu-toggle:focus-visible {
-  opacity: 1;
-  pointer-events: auto;
-}
-
-.menu-toggle.open {
-  opacity: 0 !important;
-  pointer-events: none !important;
-}
-
-.menu-toggle:hover {
-  background: var(--white);
-}
-
-.menu-toggle:active {
-  transform: translateY(1px);
-  box-shadow: 1px 1px 0 var(--navy);
-}
-
 /* Compact pixel picker popover */
 .picker {
   position: absolute;
   left: 2px;
-  top: 4px;
+  top: 2px;
   width: 220px;
   border: 2px solid var(--navy);
   background: var(--white);

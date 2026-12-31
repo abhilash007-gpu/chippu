@@ -93,6 +93,32 @@ function appendLogEntry(destinationPath, destinationType, entry) {
   return { filePath, line };
 }
 
+function readLogEntries(destinationPath, destinationType) {
+  const filePath = resolveLogFilePath(destinationPath, destinationType);
+  if (!fs.existsSync(filePath)) {
+    return [];
+  }
+  const raw = fs.readFileSync(filePath, 'utf8');
+  const lines = raw.split(/\r?\n/);
+  const entries = [];
+  const pattern = /^- \[(x| )\] (\d{4}-\d{2}-\d{2}) (\d{2}:\d{2}) \u2014 (\d+) min planned, (\d{2}:\d{2}) elapsed (?:\u2014 "(.*?)" )?\u2014 (completed|abandoned)$/;
+
+  for (const line of lines) {
+    const m = line.match(pattern);
+    if (!m) continue;
+    entries.push({
+      completed: m[1] === 'x',
+      date: m[2],
+      time: m[3],
+      plannedMinutes: Number(m[4]),
+      elapsed: m[5],
+      task: m[6] || '',
+      status: m[7],
+    });
+  }
+  return entries.reverse();
+}
+
 module.exports = {
   DEFAULT_LOG_FILENAME,
   formatDateTime,
@@ -101,4 +127,5 @@ module.exports = {
   formatLogLine,
   resolveLogFilePath,
   appendLogEntry,
+  readLogEntries,
 };

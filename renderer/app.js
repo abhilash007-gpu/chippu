@@ -35,9 +35,10 @@
 
   const minutesInput = document.getElementById('minutes-input');
   const taskInput = document.getElementById('task-input');
+  const focusBubble = document.getElementById('focus-bubble');
+  const bubbleTaskDisplay = document.getElementById('bubble-task-display');
   const startBtn = document.getElementById('start-btn');
 
-  const timerTaskEl = document.getElementById('timer-task');
   const timerDisplayEl = document.getElementById('timer-display');
 
   const alarmAckBtn = document.getElementById('alarm-ack-btn');
@@ -48,7 +49,9 @@
   const logBtn = document.getElementById('log-btn');
   const skipBtn = document.getElementById('skip-btn');
 
+  const topControls = document.querySelector('.top-controls');
   const menuToggle = document.getElementById('menu-toggle');
+  const topQuitBtn = document.getElementById('top-quit-btn');
   const picker = document.getElementById('picker');
   const pickerClose = document.getElementById('picker-close');
   const avatarGrid = document.getElementById('avatar-grid');
@@ -60,7 +63,9 @@
 
   // App state
   let currentState = STATES.SETUP;
-  let activeAvatarId = 'avocado';
+  let activeAvatarId = 'octopus';
+  let endChimeEnabled = true;
+  let currentScale = 1.0;
   let plannedMinutes = 25;
   let plannedMs = 25 * 60 * 1000;
   let sessionTask = '';
@@ -75,6 +80,8 @@
   let beepTimerId = null;
   let audioCtx = null;
   let busyLogging = false;
+  let activeBlinkOverlay = null;
+  let blinkController = null;
 
   function pad2(n) {
     return String(Math.floor(n)).padStart(2, '0');
@@ -197,6 +204,9 @@
     lastSession = null;
     setWedgeProgress(0);
     taskInput.value = '';
+    taskInput.hidden = false;
+    bubbleTaskDisplay.hidden = true;
+    focusBubble.classList.remove('is-hidden');
     minutesInput.value = String(plannedMinutes);
     setView(STATES.SETUP);
     focusMinutesField();
@@ -206,6 +216,7 @@
     stopTimerLoops();
     stopAlarm();
     lastSession = session;
+    focusBubble.classList.add('is-hidden');
     setWedgeProgress(session.status === 'completed' ? 1 : Math.min(1, session.elapsedMs / session.plannedMs));
     logStatusEl.textContent = session.status === 'completed' ? 'COMPLETED' : 'ABANDONED';
     logMetaEl.textContent = `${session.plannedMinutes}m \u00b7 ${formatMMSS(session.elapsedSeconds)}`;
@@ -215,6 +226,7 @@
 
   function enterAlarm() {
     stopTimerLoops();
+    focusBubble.classList.add('is-hidden');
     setWedgeProgress(1);
     setView(STATES.ALARM);
 
@@ -226,9 +238,11 @@
       pitFlash.setAttribute('fill', flashToggle ? FLASH_COLOR_A : FLASH_COLOR_B);
     }, FLASH_INTERVAL_MS);
 
-    // 880 Hz square-wave beep every 500 ms
-    playSquareBeep();
-    beepTimerId = setInterval(playSquareBeep, BEEP_INTERVAL_MS);
+    // 880 Hz square-wave beep every 500 ms (when End chime is enabled)
+    if (endChimeEnabled) {
+      playSquareBeep();
+      beepTimerId = setInterval(playSquareBeep, BEEP_INTERVAL_MS);
+    }
 
     // Randomly shake window up to 7 px in both directions for 2 seconds
     if (api && typeof api.shakeWindow === 'function') {
@@ -267,10 +281,19 @@
     startTimeMs = Date.now();
     endTimeMs = startTimeMs + plannedMs;
 
-    timerTaskEl.textContent = sessionTask.toUpperCase();
+    taskInput.hidden = true;
+    if (sessionTask.length > 0) {
+      bubbleTaskDisplay.textContent = sessionTask;
+      bubbleTaskDisplay.hidden = false;
+      focusBubble.classList.remove('is-hidden');
+    } else {
+      bubbleTaskDisplay.hidden = true;
+      focusBubble.classList.add('is-hidden');
+    }
     timerDisplayEl.textContent = formatMMSS(mins * 60);
     setWedgeProgress(0);
     setView(STATES.TIMER);
+    if (blinkController) blinkController.blinkNow();
 
     stopTimerLoops();
     rafId = requestAnimationFrame(updateTimerFrame);
@@ -344,8 +367,9 @@
   function renderAvatar(avatarId) {
     const list = window.CHIPPU_AVATARS || [];
     const chosen = list.find((a) => a.id === avatarId) || list[0];
-    activeAvatarId = chosen ? chosen.id : 'avocado';
+    activeAvatarId = chosen ? chosen.id : 'octopus';
     avatarLayer.innerHTML = '';
+    activeBlinkOverlay = null;
 
     if (!chosen || chosen.type === 'svg') {
       avatarLayer.appendChild(window.ChippuAvocado.createAvocadoSvg());
@@ -356,6 +380,14 @@
       img.alt = chosen.label;
       img.draggable = false;
       avatarLayer.appendChild(img);
+
+      if (window.ChippuBlink && typeof window.ChippuBlink.createBlinkSvg === 'function') {
+        const blinkSvg = window.ChippuBlink.createBlinkSvg(activeAvatarId);
+        if (blinkSvg) {
+          avatarLayer.appendChild(blinkSvg);
+          activeBlinkOverlay = blinkSvg;
+        }
+      }
     }
 
     avatarGrid.querySelectorAll('.avatar-tile').forEach((btn) => {
@@ -404,6 +436,13 @@
 
   function applySettings(settings) {
     if (!settings) return;
+    if (typeof settings.endChime === 'boolean') {
+      endChimeEnabled = settings.endChime;
+    }
+    if (typeof settings.widgetScale === 'number') {
+      currentScale = settings.widgetScale;
+      document.documentElement.style.zoom = String(settings.widgetScale);
+    }
     if (settings.logLabel) {
       logDestLabel.textContent = settings.logLabel;
       logDestLabel.title = settings.logFile || settings.logPath || '';
@@ -425,14 +464,14 @@
 
   function openPicker() {
     picker.hidden = false;
-    menuToggle.classList.add('open');
+    topControls.classList.add('picker-open');
     menuToggle.setAttribute('aria-expanded', 'true');
     refreshSettings();
   }
 
   function closePicker() {
     picker.hidden = true;
-    menuToggle.classList.remove('open');
+    topControls.classList.remove('picker-open');
     menuToggle.setAttribute('aria-expanded', 'false');
     if (currentState === STATES.SETUP) {
       focusMinutesField();
@@ -475,6 +514,10 @@
 
   menuToggle.addEventListener('click', (e) => {
     e.stopPropagation();
+    if (api && typeof api.openWorkspace === 'function') {
+      api.openWorkspace();
+      return;
+    }
     togglePicker();
   });
 
@@ -505,6 +548,12 @@
   });
 
   quitBtn.addEventListener('click', () => {
+    if (api && typeof api.quit === 'function') {
+      api.quit();
+    }
+  });
+
+  topQuitBtn.addEventListener('click', () => {
     if (api && typeof api.quit === 'function') {
       api.quit();
     }
@@ -575,13 +624,49 @@
   if (api && typeof api.onHoverChange === 'function') {
     api.onHoverChange(setHovered);
   }
+  if (api && typeof api.onSettingsChanged === 'function') {
+    api.onSettingsChanged(applySettings);
+  }
+  if (api && typeof api.onFocusTask === 'function') {
+    api.onFocusTask((payload) => {
+      if (!payload || currentState !== STATES.SETUP) return;
+      if (typeof payload.minutes === 'number') {
+        const clamped = Math.min(180, Math.max(1, Math.round(payload.minutes)));
+        plannedMinutes = clamped;
+        minutesInput.value = String(clamped);
+      }
+      if (typeof payload.task === 'string') {
+        taskInput.value = payload.task.slice(0, 24);
+      }
+    });
+  }
+
+  // Ctrl + mouse wheel adjusts buddy size directly to any custom scale (65%-200%)
+  window.addEventListener(
+    'wheel',
+    (e) => {
+      if (!e.ctrlKey || !api || typeof api.updateSettings !== 'function') return;
+      e.preventDefault();
+      const delta = e.deltaY < 0 ? 0.05 : -0.05;
+      const next = Math.round(Math.min(2.0, Math.max(0.65, currentScale + delta)) * 100) / 100;
+      if (next !== currentScale) {
+        currentScale = next;
+        document.documentElement.style.zoom = String(next);
+        api.updateSettings({ widgetScale: next });
+      }
+    },
+    { passive: false }
+  );
   appRoot.addEventListener('pointerenter', () => setHovered(true));
   appRoot.addEventListener('pointerleave', () => setHovered(false));
   appRoot.addEventListener('mousemove', () => setHovered(true));
 
   // Initialize
   buildAvatarGrid();
-  renderAvatar('avocado');
+  renderAvatar('octopus');
+  if (window.ChippuBlink && typeof window.ChippuBlink.startBlinkLoop === 'function') {
+    blinkController = window.ChippuBlink.startBlinkLoop(() => activeBlinkOverlay);
+  }
   enterSetup();
   refreshSettings();
 })();
